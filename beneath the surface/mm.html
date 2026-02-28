@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Beneath the Surface - Tunnel Runner</title>
+<style>
+/* BODY */
+body{
+    margin:0;
+    font-family:'Segoe UI',sans-serif;
+    background:#050510;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+    overflow:hidden;
+}
+
+/* LOGIN SCREEN */
+#loginScreen{
+    position:absolute;
+    width:100%;
+    height:100%;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    background:linear-gradient(145deg,#090916,#120021);
+    z-index:10;
+}
+
+
+.loginBox{
+    background:#111122;
+    padding:40px;
+    border-radius:20px;
+    text-align:center;
+    box-shadow:0 0 30px #00f0ff;
+}
+
+input{
+    padding:10px;
+    width:220px;
+    margin-top:15px;
+    border:none;
+    border-radius:5px;
+    text-align:center;
+}
+
+button{
+    padding:10px 20px;
+    margin-top:15px;
+    background:#00f0ff;
+    border:none;
+    border-radius:5px;
+    cursor:pointer;
+    font-weight:bold;
+}
+
+/* TUNNEL GAME CONTAINER */
+#gameContainer{
+    position: relative;
+    width: 900px;
+    height: 500px;
+    background: linear-gradient(180deg,#111,#000);
+    border-radius:15px ;
+    margin-right: 300px;
+    overflow:hidden;
+    box-shadow: 0 0 50px #00fff2 inset, 0 0 80px #00fff2;
+}
+
+/* CANVAS */
+#gameCanvas{
+    position:absolute;
+    top:0;
+    left:0;
+}
+
+/* HUD */
+#hud{
+    position:absolute;
+    top:10px;
+    left:10px;
+    color:#00fff2;
+    font-weight:bold;
+    text-shadow:0 0 10px #00fff2;
+    z-index:5;
+}
+
+/* LEADERBOARD */
+#leaderboard{
+    position:absolute;
+    margin-top:30px;
+    right:10px;
+    min-width: 250px;
+    background:#00fff2;
+    padding:15px;
+    border-radius:15px;
+    width:220px;
+    font-weight:bold;
+}
+
+/* PAUSE OVERLAY */
+#pauseOverlay{
+    position:absolute;
+    inset:0;
+    background:rgba(0,0,0,0.5);
+    backdrop-filter:blur(3px);
+    display:none;
+    z-index:5;
+}
+
+/* PAUSE MENU */
+#pauseMenu{
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%) scale(0.9);
+    width:320px;
+    padding:30px;
+    background:rgba(15,20,30,0.9);
+    border-radius:25px;
+    border:2px solid rgba(0,255,200,0.4);
+    box-shadow:0 0 30px rgba(0,255,200,0.5),0 20px 60px rgba(0,0,0,0.7);
+    text-align:center;
+    z-index:10;
+    opacity:0;
+    pointer-events:none;
+    transition:0.3s ease;
+}
+#pauseMenu.active{
+    opacity:1;
+    pointer-events:auto;
+    transform:translate(-50%,-50%) scale(1);
+}
+#pauseMenu h2{
+    margin-bottom:20px;
+    color:#00fff2;
+    font-size:26px;
+    text-shadow:0 0 20px #00fff2;
+}
+#pauseMenu button{
+    width:100%;
+    padding:12px;
+    margin:12px 0;
+    border:none;
+    border-radius:14px;
+    background:linear-gradient(45deg,#00fff2,#0066ff);
+    color:#000;
+    font-weight:bold;
+    cursor:pointer;
+    box-shadow:0 0 20px rgba(0,255,200,0.6);
+    transition:0.2s;
+}
+#pauseMenu button:hover{
+    transform:scale(1.07);
+    box-shadow:0 0 30px rgba(0,255,200,0.9);
+}
+
+#creditTag {
+    position: absolute;
+    bottom: 15px;
+    right: 25px;
+    color: #00fff2;
+    font-size: 13px;
+    opacity: 0.8;
+}
+
+#game-container{
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 100px;
+    justify-content: center;
+    padding: 20px;
+
+}
+</style>
+</head>
+<body>
+
+<!-- LOGIN SCREEN -->
+<div id="loginScreen">
+    <div class="loginBox">
+        <h2>BENEATH THE SURFACE</h2>
+        <input id="usernameInput" placeholder="Enter Username">
+        <br>
+        <button onclick="startGame()">ENTER</button>
+    </div>
+     <div id="creditTag">Designed by <b>Team Quantum Syndicate</b></div>
+</div>
+
+<!-- GAME CONTAINER -->
+ <div id="game-container">
+    <div id="gameContainer">
+    <canvas id="gameCanvas" width="900" height="500"></canvas>
+    <div id="hud"></div>
+    <div id="pauseOverlay"></div>
+    <div id="pauseMenu">
+        <h2>Game Paused</h2>
+        <button onclick="resumeGame()">Resume</button>
+        <button onclick="restartGame()">Restart</button>
+    </div>
+</div>
+ <div id="leaderboard"></div>
+ </div>
+
+
+<script>
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+
+let player, obstacles=[], coins=[], distance=0, speed=4, level=1;
+let username="", paused=false, coinsCollected=0, lastLevel=1;
+let keys={};
+const hud=document.getElementById("hud");
+const leaderboardDiv=document.getElementById("leaderboard");
+const pauseOverlay=document.getElementById("pauseOverlay");
+const pauseMenu=document.getElementById("pauseMenu");
+
+// Key controls
+document.addEventListener("keydown",e=>{keys[e.key]=true;if(e.key==="p"||e.key==="P") togglePause();});
+document.addEventListener("keyup",e=>keys[e.key]=false);
+
+function startGame(){
+    username=document.getElementById("usernameInput").value;
+    if(username==="") return alert("Enter username!");
+    document.getElementById("loginScreen").style.display="none";
+    canvas.style.display="block";
+    init();
+    requestAnimationFrame(gameLoop);
+}
+
+function init(){
+    player={x:100,y:canvas.height/2-20,width:40,height:40};
+    obstacles=[];
+    coins=[];
+    distance=0;
+    speed=4;
+    level=1;
+    coinsCollected=0;
+    lastLevel=1;
+}
+
+function togglePause(){
+    paused=!paused;
+    pauseOverlay.style.display=paused?"block":"none";
+    pauseMenu.classList.toggle("active",paused);
+}
+
+function resumeGame(){togglePause();}
+function restartGame(){init(); togglePause();}
+
+// SPAWN
+function spawnObstacle(){obstacles.push({x:canvas.width,y:Math.random()*(canvas.height-40),width:40,height:40});}
+function spawnCoin(){coins.push({x:canvas.width,y:Math.random()*(canvas.height-20),radius:10});}
+
+// UPDATE
+function update(){
+    if(paused) return;
+    
+    // Movement
+    if(keys["ArrowUp"]) player.y-=6;
+    if(keys["ArrowDown"]) player.y+=6;
+    player.y=Math.max(0,Math.min(canvas.height-player.height,player.y));
+
+    // Spawn
+    if(Math.random()<0.02+level*0.005) spawnObstacle();
+    if(Math.random()<0.02) spawnCoin();
+
+    // Move obstacles & coins
+    obstacles.forEach(o=>o.x-=speed);
+    coins.forEach(c=>c.x-=speed);
+
+    // Collision obstacle
+    obstacles.forEach(o=>{
+        if(player.x<o.x+o.width && player.x+player.width>o.x &&
+           player.y<o.y+o.height && player.y+player.height>o.y){
+               endGame();
+           }
+    });
+
+    // Collision coins
+    coins=coins.filter(c=>{
+        let dx=player.x+20-c.x;
+        let dy=player.y+20-c.y;
+        if(Math.sqrt(dx*dx+dy*dy)<30){coinsCollected++; return false;}
+        return c.x>0;
+    });
+
+    obstacles=obstacles.filter(o=>o.x>-50);
+    distance+=speed*0.1;
+
+    // LEVEL
+    let newLevel=Math.floor(distance/500)+1;
+    if(newLevel>level){level=newLevel; speed=4+level*1.5; showLevelUp();}
+}
+
+// DRAW
+function drawTunnel(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for(let i=0;i<canvas.width;i+=50){
+        ctx.strokeStyle="#111";
+        ctx.beginPath();
+        ctx.moveTo(i,0);
+        ctx.lineTo(i,canvas.height);
+        ctx.stroke();
+    }
+}
+
+function draw(){
+    drawTunnel();
+    // Player
+    ctx.shadowColor="#00f0ff";
+    ctx.shadowBlur=20;
+    ctx.fillStyle="#00f0ff";
+    ctx.fillRect(player.x,player.y,player.width,player.height);
+    ctx.shadowBlur=0;
+    // Obstacles
+    ctx.fillStyle="red";
+    obstacles.forEach(o=>ctx.fillRect(o.x,o.y,o.width,o.height));
+    // Coins
+    ctx.fillStyle="gold";
+    coins.forEach(c=>{ctx.beginPath(); ctx.arc(c.x,c.y,c.radius,0,Math.PI*2); ctx.fill();});
+}
+
+// HUD
+function updateHUD(){
+    hud.innerHTML=
+        "Player: "+username+
+        "<br>Distance: "+Math.floor(distance)+" km"+
+        "<br>Coins: "+coinsCollected+
+        "<br>Level: "+level+
+        "<br>Press P to Pause";
+}
+
+// LEVEL UP EFFECT
+function showLevelUp(){
+    let popup=document.createElement("div");
+    popup.innerText="LEVEL "+level+" UNLOCKED!";
+    popup.style.position="absolute";
+    popup.style.top="40%";
+    popup.style.left="50%";
+    popup.style.transform="translate(-50%,-50%)";
+    popup.style.fontSize="36px";
+    popup.style.fontWeight="bold";
+    popup.style.color="#00fff2";
+    popup.style.textShadow="0 0 20px #00fff2";
+    popup.style.zIndex="20";
+    document.getElementById("gameContainer").appendChild(popup);
+    setTimeout(()=>popup.remove(),1500);
+}
+
+// GAME LOOP
+function gameLoop(){
+    update();
+    draw();
+    updateHUD();
+    displayLeaderboard();
+    requestAnimationFrame(gameLoop);
+}
+
+// END GAME
+let leaderboard=[];
+function endGame(){
+    gameRunning=false;
+    saveScore();
+    alert("Game Over! Distance: "+Math.floor(distance)+" km");
+    init();
+}
+
+// LEADERBOARD (LOCAL)
+function saveScore(){
+    leaderboard.push({name:username,distance:Math.floor(distance),coins:coinsCollected,level:level});
+    leaderboard.sort((a,b)=>b.distance-a.distance);
+    leaderboard=leaderboard.slice(0,5);
+}
+
+function displayLeaderboard(){
+    let html = "<b>🏆 Leaderboard</b><br><br>";
+    if(leaderboard.length === 0) html += "No scores yet";
+    else {
+        leaderboard.forEach((p,i)=>{
+            let crown = i===0 ? " 👑" : "";
+            html += `${i+1}.${crown} ${p.name} -${p.distance}km - L${p.level}<br>`
+        });
+    }
+    leaderboardDiv.innerHTML = html;
+}
+</script>
+</body>
+</html>
